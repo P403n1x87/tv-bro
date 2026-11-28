@@ -237,6 +237,7 @@
     <string name="settings_section_about_app">About this app</string>
     <string name="settings_section_links">Links</string>
     <string name="settings_section_updates">Updates</string>
+    <string name="settings_section_downloads">Downloads</string>
 
     <!-- Settings row titles and summaries -->
     <string name="settings_search_engine">Search engine</string>
@@ -267,6 +268,9 @@
     <string name="settings_open_popups_in_background_summary">Keep the current page focused when a site opens a new tab</string>
     <string name="settings_block_ads">Block ads</string>
     <string name="settings_block_ads_summary">Use the ad-blocker list below</string>
+    <string name="settings_download_location">Download location</string>
+    <string name="settings_download_location_default">Default (device storage)</string>
+    <string name="settings_reset_download_location">Reset download location to default</string>
 
     <!-- About page -->
     <string name="settings_version">Version</string>

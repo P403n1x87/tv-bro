@@ -18,9 +18,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.BuildConfig
 import com.phlox.tvwebbrowser.R
 import com.phlox.tvwebbrowser.databinding.ActivityDownloadsBinding
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 import com.phlox.tvwebbrowser.model.Download
 import com.phlox.tvwebbrowser.utils.InstallPermissionHelper
 import com.phlox.tvwebbrowser.utils.Utils
@@ -329,7 +331,19 @@ class DownloadsActivity :
     }
 
     private fun openFolder(v: DownloadListItemView) {
-        val uri = Uri.parse(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath)
+        val location = AppContext.provideConfig().downloadLocation
+        val uri =
+            if (DownloadLocationPolicy.resolveDownloadTreeUri(location) != null) {
+                Uri.parse(location)
+            } else {
+                Uri.parse(
+                    DownloadLocationPolicy
+                        .resolveDownloadDirectory(
+                            location,
+                            { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) },
+                        ).absolutePath,
+                )
+            }
         val intent = Intent(Intent.ACTION_VIEW)
         intent.setDataAndType(uri, "resource/folder")
         if (intent.resolveActivityInfo(packageManager, 0) != null) {

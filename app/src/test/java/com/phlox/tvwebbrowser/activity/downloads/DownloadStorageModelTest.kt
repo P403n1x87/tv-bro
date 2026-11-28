@@ -53,6 +53,7 @@ class DownloadStorageModelTest {
         DownloadStorageModel(
             downloads = repository,
             downloadsDir = { dir },
+            downloadLocation = { null },
             formatBytes = { "$it bytes" },
             ioDispatcher = Dispatchers.Unconfined,
         )
@@ -71,6 +72,24 @@ class DownloadStorageModelTest {
 
         assertEquals(dir.absolutePath, model.location.value)
         assertEquals("${dir.freeSpace} bytes", model.freeSpace.value)
+    }
+
+    @Test
+    fun refreshPublishesTheConfiguredLocationWhenOneIsSet() {
+        val dir = File("/tmp/tvbro-downloads-storage-test")
+        val model =
+            DownloadStorageModel(
+                downloads = repository,
+                downloadsDir = { dir },
+                downloadLocation = { dir.absolutePath },
+                formatBytes = { "$it bytes" },
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+
+        model.refresh()
+        drainMainLooper()
+
+        assertEquals(dir.absolutePath, model.location.value)
     }
 
     @Test

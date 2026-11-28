@@ -51,6 +51,7 @@ class Config(
         const val BLOCK_CROSS_SITE_POPUPS_KEY = "block_cross_site_popups"
         const val OPEN_POPUPS_IN_BACKGROUND_KEY = "open_popups_in_background"
         const val HIDE_TOOLBAR_WHEN_BROWSING_KEY = "hide_toolbar_when_browsing"
+        const val DOWNLOAD_LOCATION_KEY = "download_location"
 
         @Deprecated("Use HIDE_TOOLBAR_WHEN_BROWSING_KEY")
         const val KEEP_TOOLBAR_OPEN_KEY = "keep_toolbar_open"
@@ -229,6 +230,17 @@ class Config(
         get() = prefs.getBoolean(RESTORE_TABS_ON_STARTUP_KEY, false)
         set(value) {
             prefs.edit().putBoolean(RESTORE_TABS_ON_STARTUP_KEY, value).apply()
+        }
+
+    /**
+     * The directory new downloads are written to, as a picked document tree Uri (`content://…`) or an
+     * absolute path; null means the platform default public downloads directory. A blank value is
+     * treated as unset, i.e. as the default.
+     */
+    var downloadLocation: String?
+        get() = prefs.getString(DOWNLOAD_LOCATION_KEY, null)
+        set(value) {
+            prefs.edit().putString(DOWNLOAD_LOCATION_KEY, value).apply()
         }
 
     var initialBookmarksSuggestionsLoaded: Boolean

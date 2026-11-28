@@ -57,6 +57,7 @@ import com.phlox.tvwebbrowser.activity.main.view.tabs.TabsAdapter.Listener
 import com.phlox.tvwebbrowser.databinding.ActivityMainBinding
 import com.phlox.tvwebbrowser.domain.AddressInputPolicy
 import com.phlox.tvwebbrowser.domain.BackNavigationPolicy
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 import com.phlox.tvwebbrowser.domain.WebEnginePolicy
 import com.phlox.tvwebbrowser.model.HostConfig
 import com.phlox.tvwebbrowser.model.WebTabState
@@ -148,6 +149,13 @@ open class MainActivity :
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (autoUpdateModel.needToShowUpdateDlgAgain) {
                 autoUpdateModel.showUpdateDialogIfNeeded(this)
+            }
+        }
+    private val downloadLocationLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val location = result.data?.data?.toString()
+            if (location != null) {
+                settingsModel.setDownloadLocation(location)
             }
         }
     private val voiceSearchLauncher =
@@ -494,6 +502,7 @@ open class MainActivity :
                         }
                     startActivity(Intent(this, activityClass).setData(Uri.parse(url)))
                 },
+                pickDownloadLocation = { launchDownloadLocationPicker() },
             )
         SettingsDialog(this, deps)
             .apply {
@@ -666,7 +675,15 @@ open class MainActivity :
         requestPermissions(arrayOf(permission), requestCode)
     }
 
-    override fun downloadFreeSpaceBytes(): Long = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).freeSpace
+    override fun downloadFreeSpaceBytes(): Long {
+        val location = config.downloadLocation
+        if (location.isNullOrBlank()) {
+            return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).freeSpace
+        }
+        // A picked document tree (e.g. a samba share) has no plain-path equivalent to stat, so no
+        // pre-flight guess is made: the write itself surfaces a full destination.
+        return Long.MAX_VALUE
+    }
 
     override fun onDownloadNoSpace(
         fileName: String,
@@ -1104,14 +1121,34 @@ open class MainActivity :
     }
 
     private fun onDownloadStarted(fileName: String) {
+        val location = config.downloadLocation
+        val downloadTarget =
+            if (DownloadLocationPolicy.resolveDownloadTreeUri(location) != null) {
+                location
+            } else {
+                DownloadLocationPolicy
+                    .resolveDownloadDirectory(
+                        location,
+                        { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) },
+                    ).absolutePath + File.separator + fileName
+            }
         Utils.showToast(
             this,
             getString(
                 R.string.download_started,
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).toString() + File.separator + fileName,
+                downloadTarget,
             ),
         )
         toolbarController.showMenuOverlay()
+    }
+
+    /** Opens the system directory picker the download-location settings row launches. */
+    private fun launchDownloadLocationPicker() {
+        try {
+            downloadLocationLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
+        } catch (e: ActivityNotFoundException) {
+            Utils.showToast(this, R.string.err_cant_open_file_chooser)
+        }
     }
 
     override fun initiateVoiceSearch() {

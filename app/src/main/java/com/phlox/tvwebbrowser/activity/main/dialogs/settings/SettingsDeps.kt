@@ -22,4 +22,6 @@ class SettingsDeps(
     val installUpdate: () -> Unit = {},
     /** Opens [url] in a new browsing session of the current mode. */
     val openUrl: (String) -> Unit = {},
+    /** Opens the system directory picker the download-location row launches. */
+    val pickDownloadLocation: () -> Unit = {},
 )
