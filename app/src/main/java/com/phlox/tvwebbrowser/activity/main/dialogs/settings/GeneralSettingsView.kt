@@ -5,6 +5,7 @@ import com.phlox.tvwebbrowser.Config
 import com.phlox.tvwebbrowser.R
 import com.phlox.tvwebbrowser.SearchEngines
 import com.phlox.tvwebbrowser.activity.main.SettingsModel
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 
 class GeneralSettingsView(
     context: Context,
@@ -19,6 +20,8 @@ class GeneralSettingsView(
         if (settingsModel.userAgentString.value?.contains(SettingsModel.TV_BRO_UA_PREFIX) == true) {
             settingsModel.setUserAgentString(null)
         }
+        // The download-location row re-renders whenever the user picks a new destination.
+        settingsModel.downloadLocation.subscribe(observer = { _ -> rebuild() })
         setItems(buildItems())
     }
 
@@ -38,7 +41,33 @@ class GeneralSettingsView(
                     onCheckedChange = { settingsModel.restoreTabsOnStartup = it },
                 ),
             )
+            add(SettingsItem.Header(R.string.settings_section_downloads))
+            add(downloadLocationItem())
+            add(
+                SettingsItem.Action(
+                    iconRes = R.drawable.ic_settings_download_24dp,
+                    titleRes = R.string.settings_reset_download_location,
+                    visible = { settingsModel.downloadLocation.value != null },
+                    onClick = { settingsModel.resetDownloadLocation() },
+                ),
+            )
         }
+
+    private fun downloadLocationItem(): SettingsItem.Location =
+        SettingsItem.Location(
+            iconRes = R.drawable.ic_settings_download_24dp,
+            titleRes = R.string.settings_download_location,
+            value = { downloadLocationValue() },
+            onPick = { deps.pickDownloadLocation() },
+        )
+
+    private fun downloadLocationValue(): CharSequence {
+        val location = settingsModel.downloadLocation.value
+        if (location.isNullOrBlank()) {
+            return context.getString(R.string.settings_download_location_default)
+        }
+        return DownloadLocationPolicy.resolveDownloadLocationDisplay(location) ?: location
+    }
 
     private fun currentEngineIndex() = SearchEngines.indexFor(settingsModel.searchEngineURL)
 

@@ -82,6 +82,21 @@ sealed interface SettingsItem {
         val onValueChange: (Int) -> Unit,
     ) : SettingsItem
 
+    /**
+     * Row showing the current location and a chevron; the row opens the system's directory picker,
+     * which can select any mounted folder (e.g. a samba share) and not just a fixed list.
+     */
+    data class Location(
+        @param:DrawableRes val iconRes: Int,
+        @param:StringRes val titleRes: Int,
+        @param:StringRes val summaryRes: Int? = null,
+        val value: () -> CharSequence,
+        val onPick: () -> Unit,
+        val visible: () -> Boolean = { true },
+    ) : SettingsItem {
+        override fun isVisible() = visible()
+    }
+
     /** Row showing a bound key and a chevron; OK opens the key-capture dialog. */
     data class KeyBinding(
         @param:DrawableRes val iconRes: Int,

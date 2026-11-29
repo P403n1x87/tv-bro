@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.phlox.tvwebbrowser.Config
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -89,5 +90,28 @@ class SettingsModelTest {
         model.algorithmicDarkening = true
 
         assertTrue(config.engineTuningConfig.webviewUseAlgorithmicDarkeningWithDarkUiMode)
+    }
+
+    @Test
+    fun theDownloadLocationIsWrittenThrough() {
+        model.setDownloadLocation("content://com.android.externalstorage.documents/tree/primary%3ADownloads")
+
+        assertEquals(
+            "content://com.android.externalstorage.documents/tree/primary%3ADownloads",
+            model.downloadLocation.value,
+        )
+        assertEquals(
+            "content://com.android.externalstorage.documents/tree/primary%3ADownloads",
+            config.downloadLocation,
+        )
+    }
+
+    @Test
+    fun resettingTheDownloadLocationFallsBackToTheDefault() {
+        model.setDownloadLocation("content://com.android.externalstorage.documents/tree/primary%3ADownloads")
+        model.resetDownloadLocation()
+
+        assertNull(model.downloadLocation.value)
+        assertNull(config.downloadLocation)
     }
 }

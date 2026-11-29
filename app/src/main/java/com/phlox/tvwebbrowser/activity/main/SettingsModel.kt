@@ -127,6 +127,23 @@ class SettingsModel(
             config.playbackConfig.acceptThirdPartyCookies = value
         }
 
+    // Downloads
+
+    /**
+     * The directory new downloads are written to; null means the platform default public downloads
+     * directory. Observable because the settings row re-renders when the user picks a new location.
+     */
+    val downloadLocation: ObservableValue<String?> = observableValue({ config.downloadLocation }, { config.downloadLocation = it })
+
+    fun setDownloadLocation(location: String?) {
+        downloadLocation.value = location
+    }
+
+    /** Resets the download location to the platform default public downloads directory. */
+    fun resetDownloadLocation() {
+        setDownloadLocation(null)
+    }
+
     /** Blocks popups whose target leaves the opener's registrable domain. */
     var blockCrossSitePopups: Boolean
         get() = config.blockCrossSitePopups

@@ -2,7 +2,9 @@ package com.phlox.tvwebbrowser.activity.downloads
 
 import android.os.Environment
 import android.text.format.Formatter
+import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.TVBro
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 import com.phlox.tvwebbrowser.domain.DownloadStoragePolicy
 import com.phlox.tvwebbrowser.repository.DownloadsRepository
 import com.phlox.tvwebbrowser.repository.Repositories
@@ -27,6 +29,7 @@ class DownloadStorageModel(
     private val downloadsDir: () -> File = {
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
     },
+    private val downloadLocation: () -> String? = { AppContext.provideConfig().downloadLocation },
     private val formatBytes: (Long) -> String = {
         Formatter.formatShortFileSize(TVBro.instance, it)
     },
@@ -43,10 +46,17 @@ class DownloadStorageModel(
 
     fun refresh() =
         modelScope.launch {
-            val dir = downloadsDir()
+            val configuredLocation = downloadLocation()
+            val dir = DownloadLocationPolicy.resolveDownloadDirectory(configuredLocation, downloadsDir)
             val free = withContext(ioDispatcher) { dir.freeSpace }
             val used = DownloadStoragePolicy.usedBytes(downloads.all())
-            location.value = dir.absolutePath
+            val displayLocation = DownloadLocationPolicy.resolveDownloadLocationDisplay(configuredLocation)
+            location.value =
+                when {
+                    configuredLocation.isNullOrBlank() -> dir.absolutePath
+                    displayLocation != null -> displayLocation
+                    else -> configuredLocation
+                }
             freeSpace.value = formatBytes(free)
             usedSpace.value = formatBytes(used)
         }

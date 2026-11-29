@@ -5,10 +5,12 @@ import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor.AutoCloseOutputStream
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
 import android.webkit.CookieManager
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 import com.phlox.tvwebbrowser.model.Download
 import com.phlox.tvwebbrowser.repository.Repositories
 import com.phlox.tvwebbrowser.utils.DownloadUtils
@@ -48,6 +50,7 @@ class FileDownloadTask(
     private val userAgent: String?,
     val callback: DownloadTask.Callback,
     private val contentResolver: ContentResolver,
+    private val downloadLocation: String? = null,
 ) : Runnable,
     DownloadTask {
     companion object {
@@ -117,10 +120,20 @@ class FileDownloadTask(
                 val mime = connection.getHeaderField("Content-Type")
                 downloadInfo.filename =
                     DownloadUtils.guessFileName(downloadInfo.url, connection.getHeaderField("Content-Disposition"), mime)
-                downloadInfo.filepath = File(File(downloadInfo.filepath).parentFile, downloadInfo.filename).absolutePath
+                downloadInfo.filepath =
+                    if (DownloadLocationPolicy.resolveDownloadTreeUri(downloadLocation) != null) {
+                        DocumentsContract
+                            .renameDocument(
+                                contentResolver,
+                                Uri.parse(downloadInfo.filepath),
+                                downloadInfo.filename,
+                            ).toString()
+                    } else {
+                        File(File(downloadInfo.filepath).parentFile, downloadInfo.filename).absolutePath
+                    }
             }
 
-            output = prepareDownloadOutput(downloadInfo, contentResolver)
+            output = prepareDownloadOutput(downloadInfo, contentResolver, downloadLocation)
             Log.d(TAG, "URI: " + downloadInfo.filename)
             val data = ByteArray(4096)
             var total: Long = 0
@@ -150,7 +163,7 @@ class FileDownloadTask(
             }
 
             connection?.disconnect()
-            cancelDownloadIfNeeded(downloadInfo, contentResolver)
+            cancelDownloadIfNeeded(downloadInfo, contentResolver, downloadLocation)
         }
         downloadInfo.size = downloadInfo.bytesReceived
         callback.onDone(this)
@@ -162,6 +175,7 @@ class BlobDownloadTask(
     val blobBase64Data: String,
     val callback: DownloadTask.Callback,
     private val contentResolver: ContentResolver,
+    private val downloadLocation: String? = null,
 ) : Runnable,
     DownloadTask {
     override fun run() {
@@ -169,7 +183,7 @@ class BlobDownloadTask(
 
         try {
             val blobAsBytes: ByteArray = Base64.decode(blobBase64Data.replaceFirst("data:${downloadInfo.mimeType};base64,", ""), 0)
-            val output = prepareDownloadOutput(downloadInfo, contentResolver)
+            val output = prepareDownloadOutput(downloadInfo, contentResolver, downloadLocation)
             output.buffered().use { it.write(blobAsBytes) }
             downloadInfo.size = blobAsBytes.size.toLong()
             downloadInfo.bytesReceived = downloadInfo.size
@@ -178,7 +192,7 @@ class BlobDownloadTask(
             callback.onError(this, 0, e.toString())
             return
         } finally {
-            cancelDownloadIfNeeded(downloadInfo, contentResolver)
+            cancelDownloadIfNeeded(downloadInfo, contentResolver, downloadLocation)
         }
         callback.onDone(this)
     }
@@ -189,6 +203,7 @@ class StreamDownloadTask(
     val stream: InputStream,
     val callback: DownloadTask.Callback,
     private val contentResolver: ContentResolver,
+    private val downloadLocation: String? = null,
 ) : Runnable,
     DownloadTask {
     override fun run() {
@@ -196,7 +211,7 @@ class StreamDownloadTask(
 
         var output: OutputStream? = null
         try {
-            output = prepareDownloadOutput(downloadInfo, contentResolver)
+            output = prepareDownloadOutput(downloadInfo, contentResolver, downloadLocation)
             val data = ByteArray(4096)
             var total: Long = 0
             var count = stream.read(data)
@@ -224,7 +239,7 @@ class StreamDownloadTask(
             } catch (ignored: IOException) {
             }
 
-            cancelDownloadIfNeeded(downloadInfo, contentResolver)
+            cancelDownloadIfNeeded(downloadInfo, contentResolver, downloadLocation)
         }
         downloadInfo.size = downloadInfo.bytesReceived
         callback.onDone(this)
@@ -234,53 +249,79 @@ class StreamDownloadTask(
 private fun cancelDownloadIfNeeded(
     downloadInfo: Download,
     contentResolver: ContentResolver,
+    downloadLocation: String? = null,
 ) {
     val filePath = downloadInfo.filepath
     if (filePath.isEmpty()) return
+    val isCustomLocation = DownloadLocationPolicy.resolveDownloadTreeUri(downloadLocation) != null
     if (downloadInfo.cancelled) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val rowsDeleted = contentResolver.delete(Uri.parse(filePath), null)
-            if (rowsDeleted < 1) {
-                Log.e(FileDownloadTask.TAG, "Download cancelled but content not deleted??")
+            if (isCustomLocation) {
+                DocumentsContract.deleteDocument(contentResolver, Uri.parse(filePath))
+            } else {
+                val rowsDeleted = contentResolver.delete(Uri.parse(filePath), null)
+                if (rowsDeleted < 1) {
+                    Log.e(FileDownloadTask.TAG, "Download cancelled but content not deleted??")
+                }
             }
         } else {
             File(filePath).delete()
         }
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val downloadDetails =
-            ContentValues().apply {
-                put(MediaStore.Downloads.IS_PENDING, 0)
-            }
-        contentResolver.update(Uri.parse(filePath), downloadDetails, null, null)
+        if (!isCustomLocation) {
+            val downloadDetails =
+                ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }
+            contentResolver.update(Uri.parse(filePath), downloadDetails, null, null)
+        }
     }
 }
 
 private fun prepareDownloadOutput(
     downloadInfo: Download,
     contentResolver: ContentResolver,
+    downloadLocation: String?,
 ): OutputStream =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val downloadsCollection =
-            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val newDownloadDetails =
-            ContentValues().apply {
-                if (downloadInfo.filename.isNotEmpty()) {
-                    put(MediaStore.Downloads.DISPLAY_NAME, downloadInfo.filename)
+        val treeUri = DownloadLocationPolicy.resolveDownloadTreeUri(downloadLocation)
+        if (treeUri != null) {
+            // A picked custom location (e.g. a samba share) is served through a document of the
+            // picked tree, which is the only way to write outside the primary public downloads dir.
+            val documentUri: Uri =
+                DocumentsContract.createDocument(
+                    contentResolver,
+                    Uri.parse(treeUri),
+                    downloadInfo.mimeType ?: "application/octet-stream",
+                    downloadInfo.filename,
+                ) ?: throw IllegalStateException("Can not create the download document in the picked location")
+            val fd = contentResolver.openFileDescriptor(documentUri, "w", null)
+            downloadInfo.filepath = documentUri.toString()
+            runBlocking { Repositories.downloads.update(downloadInfo) }
+            AutoCloseOutputStream(fd)
+        } else {
+            val downloadsCollection =
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val newDownloadDetails =
+                ContentValues().apply {
+                    if (downloadInfo.filename.isNotEmpty()) {
+                        put(MediaStore.Downloads.DISPLAY_NAME, downloadInfo.filename)
+                    }
+                    put(MediaStore.Downloads.DOWNLOAD_URI, downloadInfo.url)
+                    put(MediaStore.Downloads.REFERER_URI, downloadInfo.referer)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
                 }
-                put(MediaStore.Downloads.DOWNLOAD_URI, downloadInfo.url)
-                put(MediaStore.Downloads.REFERER_URI, downloadInfo.referer)
-                put(MediaStore.Downloads.IS_PENDING, 1)
+            val downloadUri =
+                contentResolver
+                    .insert(downloadsCollection, newDownloadDetails)
+            if (downloadUri == null) {
+                throw IllegalStateException("Can not create file")
             }
-        val downloadUri =
-            contentResolver
-                .insert(downloadsCollection, newDownloadDetails)
-        if (downloadUri == null) {
-            throw IllegalStateException("Can not create file")
+            val fd = contentResolver.openFileDescriptor(downloadUri, "w", null)
+            downloadInfo.filepath = downloadUri.toString()
+            runBlocking { Repositories.downloads.update(downloadInfo) }
+            AutoCloseOutputStream(fd)
         }
-        val fd = contentResolver.openFileDescriptor(downloadUri, "w", null)
-        downloadInfo.filepath = downloadUri.toString()
-        runBlocking { Repositories.downloads.update(downloadInfo) }
-        AutoCloseOutputStream(fd)
     } else {
         FileOutputStream(downloadInfo.filepath)
     }

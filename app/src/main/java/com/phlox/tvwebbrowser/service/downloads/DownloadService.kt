@@ -15,9 +15,11 @@ import android.text.format.Formatter
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.R
 import com.phlox.tvwebbrowser.TVBro
 import com.phlox.tvwebbrowser.activity.downloads.ActiveDownloadsModel
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 import com.phlox.tvwebbrowser.model.Download
 import com.phlox.tvwebbrowser.repository.Repositories
 import com.phlox.tvwebbrowser.utils.InstallPermissionHelper
@@ -37,6 +39,13 @@ class DownloadService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var notificationBuilder: NotificationCompat.Builder? = null
     private lateinit var notificationManager: NotificationManager
+
+    /**
+     * The configured download destination; null means the platform default public downloads
+     * directory. Reached through the composition root's config, like the repositories the service
+     * already uses.
+     */
+    private val downloadLocation: String? = AppContext.provideConfig().downloadLocation
 
     internal var downloadTasksListener: DownloadTask.Callback =
         object : DownloadTask.Callback {
@@ -152,6 +161,9 @@ class DownloadService : Service() {
             // remove the notification: the boolean overload is deprecated in API 33
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        } else {
+            // A download ended while others are still in flight: refresh the ongoing notification.
+            notificationManager.notify(DOWNLOAD_NOTIFICATION_ID, updateNotification())
         }
     }
 
@@ -165,12 +177,14 @@ class DownloadService : Service() {
                 ext = download.filename.substring(extPos + 1)
                 prefix = download.filename.substring(0, extPos)
             }
+            val downloadsDir =
+                DownloadLocationPolicy.resolveDownloadDirectory(
+                    downloadLocation,
+                    { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) },
+                )
             var fileName = download.filename
             var i = 0
-            while (File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath + File.separator + fileName,
-                ).exists()
-            ) {
+            while (File(downloadsDir.absolutePath + File.separator + fileName).exists()) {
                 i++
                 if (hasExt) {
                     fileName = prefix + "_(" + i + ")." + ext
@@ -184,26 +198,24 @@ class DownloadService : Service() {
                 Toast.makeText(this, R.string.storage_not_mounted, Toast.LENGTH_SHORT).show()
                 return
             }
-            val downloadsDir =
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
                 Toast
                     .makeText(this, R.string.can_not_create_downloads, Toast.LENGTH_SHORT)
                     .show()
                 return
             }
-            download.filepath = downloadsDir.toString() + File.separator + fileName
+            download.filepath = downloadsDir.absolutePath + File.separator + fileName
         }
 
         download.time = Date().time
         Log.d(TAG, "Start to downloading url: ${download.url}")
         val downloadTask =
             if (download.base64BlobData != null) {
-                BlobDownloadTask(download, download.base64BlobData!!, downloadTasksListener, contentResolver)
+                BlobDownloadTask(download, download.base64BlobData!!, downloadTasksListener, contentResolver, downloadLocation)
             } else if (download.stream != null) {
-                StreamDownloadTask(download, download.stream!!, downloadTasksListener, contentResolver)
+                StreamDownloadTask(download, download.stream!!, downloadTasksListener, contentResolver, downloadLocation)
             } else {
-                FileDownloadTask(download, download.userAgentString, downloadTasksListener, contentResolver)
+                FileDownloadTask(download, download.userAgentString, downloadTasksListener, contentResolver, downloadLocation)
             }
         model.activeDownloads.add(downloadTask)
         executor.execute(downloadTask)

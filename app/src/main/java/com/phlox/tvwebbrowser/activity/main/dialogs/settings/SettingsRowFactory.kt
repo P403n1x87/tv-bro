@@ -25,6 +25,7 @@ object SettingsRowFactory {
             is SettingsItem.Choice -> createChoice(context, item)
             is SettingsItem.TextInput -> createTextInput(context, item)
             is SettingsItem.Action -> createAction(context, item)
+            is SettingsItem.Location -> createLocation(context, item)
             is SettingsItem.Slider -> createSlider(context, item)
             is SettingsItem.KeyBinding -> createKeyBinding(context, item)
             is SettingsItem.Info -> createInfo(context, item)
@@ -85,6 +86,17 @@ object SettingsRowFactory {
         bindIconAndText(row, item.iconRes, item.titleRes, item.summaryRes)
         row.findViewById<TextView>(R.id.tvValue).text = item.value()
         row.setOnClickListener { showChoiceDialog(context, item) }
+        return row
+    }
+
+    private fun createLocation(
+        context: Context,
+        item: SettingsItem.Location,
+    ): View {
+        val row = inflate(context, R.layout.view_settings_row_value)
+        bindIconAndText(row, item.iconRes, item.titleRes, item.summaryRes)
+        row.findViewById<TextView>(R.id.tvValue).text = item.value()
+        row.setOnClickListener { item.onPick() }
         return row
     }
 
