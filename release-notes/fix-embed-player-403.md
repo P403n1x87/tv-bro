@@ -1,0 +1,1 @@
+- Embedded players get a browser user agent again, so streams they embed that answer with a 403 load and play.

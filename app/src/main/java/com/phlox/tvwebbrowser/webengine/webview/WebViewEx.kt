@@ -55,6 +55,7 @@ import com.phlox.tvwebbrowser.config.PlaybackConfig.PlayerKind
 import com.phlox.tvwebbrowser.domain.HomePagePolicy
 import com.phlox.tvwebbrowser.domain.HomePagePolicy.HomeAliasTarget
 import com.phlox.tvwebbrowser.domain.MediaCandidatePolicy
+import com.phlox.tvwebbrowser.domain.UserAgentPolicy
 import com.phlox.tvwebbrowser.player.HandlerScheduler
 import com.phlox.tvwebbrowser.player.MediaAutoReplay
 import com.phlox.tvwebbrowser.player.MediaDiscoveryNotifier
@@ -1127,10 +1128,27 @@ open class WebViewEx(
             .map { MediaCandidate(it.url, it.kind.toCandidateKind()) }
     }
 
+    /**
+     * The User-Agent engine traffic (embeds, media) is sent with. Always resolves to a
+     * browser-grade value: the configured one when set, otherwise the WebView default with the
+     * in-app `; wv` marker stripped. An empty/absent value is replaced rather than forwarded,
+     * because the embed/player servers gate on a usable browser agent and answer 403 to
+     * anything else.
+     */
+    private fun resolvedUserAgent(): String {
+        val fallback =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                UserAgentPolicy.withoutInAppMarker(WebSettings.getDefaultUserAgent(getContext()))
+            } else {
+                UserAgentPolicy.withoutInAppMarker(settings.userAgentString.orEmpty())
+            }
+        return UserAgentPolicy.resolve(settings.userAgentString, fallback)
+    }
+
     /** Warms the metadata cache for manifests on the page; plain files carry no parseable metadata. */
     fun prefetchMediaMetadata() {
         val page = currentOriginalUrl?.toString() ?: return
-        val userAgent = settings.userAgentString ?: ""
+        val userAgent = resolvedUserAgent()
         detectedMedia.keys.forEach { url ->
             val kind = inferCastKind(url)
             if (kind != MediaRequestCatalog.Kind.PROGRESSIVE && MediaMetadataCache.get(url) == null) {
@@ -1191,7 +1209,7 @@ open class WebViewEx(
     ) {
         val activity = callback.getActivity() ?: return
         val page = currentOriginalUrl?.toString() ?: return
-        val ua = settings.userAgentString.orEmpty()
+        val ua = resolvedUserAgent()
         val source =
             MediaRequestCatalog.Request(
                 url = candidate.url,
@@ -1241,7 +1259,7 @@ open class WebViewEx(
         PlayerLauncher.openSystem(
             activity,
             candidate.url,
-            settings.userAgentString,
+            resolvedUserAgent(),
             currentOriginalUrl?.toString(),
             cookie,
         )
@@ -1259,7 +1277,7 @@ open class WebViewEx(
         PlayerLauncher.openExternal(
             activity,
             candidate.url,
-            settings.userAgentString,
+            resolvedUserAgent(),
             currentOriginalUrl?.toString(),
             cookie,
         ) {
