@@ -89,6 +89,7 @@ open class WebViewEx(
         const val INTERNAL_SCHEME_WARNING_DOMAIN_TYPE_CERT = "certificate"
         const val OVERLAY_ZAPPER_ASSET = "overlay_zapper.js"
         const val POPUP_GUARD_ASSET = "popup_guard.js"
+        const val IFRAME_SANDBOX_REMOVER_ASSET = "iframe_sandbox_remover.js"
         const val MAX_DETECTED_MEDIA = 30
 
         // coming back from an external player sooner than this means it likely failed
@@ -111,6 +112,9 @@ open class WebViewEx(
     private var popupGuardHandler: ScriptHandler? = null
     private var popupGuardScript: String? = null
     private var popupGuardFallback = false
+    private var iframeSandboxRemoverHandler: ScriptHandler? = null
+    private var iframeSandboxRemoverScript: String? = null
+    private var iframeSandboxRemoverFallback = false
     private var internalWebChromeClient: WebChromeClient
     private var fullscreenViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pickFileCallback: ValueCallback<Array<Uri>>? = null
@@ -282,6 +286,7 @@ open class WebViewEx(
         }
 
         updateOverlayZapper(callback.isAdBlockingEnabled())
+        updateIframeSandboxRemover(true)
 
         internalWebChromeClient =
             object : WebChromeClient() {
@@ -657,6 +662,7 @@ open class WebViewEx(
                     callback.onPageFinished(url)
                     evaluateJavascript(getGenericJSInjects(), null)
                     injectOverlayZapperFallback()
+                    injectIframeSandboxRemoverFallback()
                 }
 
                 override fun onLoadResource(
@@ -1032,6 +1038,52 @@ open class WebViewEx(
     fun injectOverlayZapperFallback() {
         if (!overlayZapperFallback) return
         overlayZapperScript?.let { evaluateJavascript(it, null) }
+    }
+
+    /**
+     * Registers (or removes) the iframe sandbox remover as a document-start script running in
+     * every frame. Some embedded media players detect a sandboxed iframe and refuse to play
+     * ("remove sandbox attributes on the iframe tag"); stripping the attribute hands them an
+     * ordinary frame. A no-op if the WebView provider is too old.
+     */
+    fun updateIframeSandboxRemover(enabled: Boolean) {
+        if (!enabled) {
+            iframeSandboxRemoverHandler?.remove()
+            iframeSandboxRemoverHandler = null
+            iframeSandboxRemoverFallback = false
+            return
+        }
+        if (iframeSandboxRemoverHandler != null || iframeSandboxRemoverFallback) return
+        val script =
+            iframeSandboxRemoverScript ?: try {
+                context.assets
+                    .open(IFRAME_SANDBOX_REMOVER_ASSET)
+                    .bufferedReader()
+                    .use { it.readText() }
+            } catch (e: Exception) {
+                Log.w(TAG, "iframe sandbox remover asset not available", e)
+                return
+            }.also { iframeSandboxRemoverScript = it }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            // WebView older than M86 has no document-start API. Fall back to injecting
+            // the remover into the main frame once a page has loaded (see
+            // injectIframeSandboxRemoverFallback); it then observes the DOM from there.
+            Log.d(TAG, "iframe sandbox remover: no document-start API, using load-time fallback")
+            iframeSandboxRemoverFallback = true
+            return
+        }
+        try {
+            iframeSandboxRemoverHandler = WebViewCompat.addDocumentStartJavaScript(this, script, setOf("*"))
+        } catch (e: Exception) {
+            Log.w(TAG, "failed to register iframe sandbox remover", e)
+            iframeSandboxRemoverFallback = true
+        }
+    }
+
+    /** Runs the iframe sandbox remover in the main frame on old WebViews (no document-start API). */
+    fun injectIframeSandboxRemoverFallback() {
+        if (!iframeSandboxRemoverFallback) return
+        iframeSandboxRemoverScript?.let { evaluateJavascript(it, null) }
     }
 
     fun setVirtualCursorMode(enabled: Boolean) {

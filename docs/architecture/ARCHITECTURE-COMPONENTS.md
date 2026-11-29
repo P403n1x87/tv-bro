@@ -77,7 +77,7 @@ vocabulary), see `ARCHITECTURE-OVERVIEW.md`.
 | Component | Purpose | Key Notes |
 |---|---|---|
 | **WebEngine** | Interface abstracting WebView/GeckoView. | View lifecycle, navigation, JS, media, virtual cursor, thumbnails. |
-| **WebViewWebEngine** | WebView implementation. | Document-start overlay zapper (when supported), media candidate detection (incl. query-param manifests), prefetch metadata. Live-stream recovery delegated to `MediaAutoReplay`. |
+| **WebViewWebEngine** | WebView implementation. | Document-start overlay zapper (when supported), iframe sandbox remover for embedded player iframes (when supported), media candidate detection (incl. query-param manifests), prefetch metadata. Live-stream recovery delegated to `MediaAutoReplay`. |
 | **GeckoWebEngine** | GeckoView implementation. | Delegates-based (Content/Navigation/Media/etc.), media candidate extraction, prefetch metadata. Live-stream recovery delegated to `MediaAutoReplay`. |
 | **WebEngineCallback** | Per-tab adapter: policy + model updates. | Plain class; injected models; talks to UI via host. Delegates to domain where pure. Uses runBlocking only for synchronous popup decision (documented). |
 | **WebEngineWindowProviderCallback** | Engine→app callback interface. | Defines host-facing operations engine needs. |
