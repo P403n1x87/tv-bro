@@ -1,5 +1,6 @@
 package com.phlox.tvwebbrowser.domain
 
+import android.net.Uri
 import java.io.File
 
 /**
@@ -33,4 +34,17 @@ object DownloadLocationPolicy {
         configuredLocation
             ?.trim()
             ?.takeIf { it.isNotEmpty() && it.startsWith("content://", ignoreCase = true) }
+
+    /**
+     * The configured location as a human-readable string: a document tree Uri's percent-encoding
+     * is decoded, while plain paths are kept as they are.
+     */
+    fun resolveDownloadLocationDisplay(configuredLocation: String?): String? {
+        val location = configuredLocation?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (location.startsWith("content://", ignoreCase = true)) {
+            Uri.decode(location)
+        } else {
+            location
+        }
+    }
 }

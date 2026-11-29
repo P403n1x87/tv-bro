@@ -5,6 +5,7 @@ import com.phlox.tvwebbrowser.Config
 import com.phlox.tvwebbrowser.R
 import com.phlox.tvwebbrowser.SearchEngines
 import com.phlox.tvwebbrowser.activity.main.SettingsModel
+import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 
 class GeneralSettingsView(
     context: Context,
@@ -65,7 +66,7 @@ class GeneralSettingsView(
         if (location.isNullOrBlank()) {
             return context.getString(R.string.settings_download_location_default)
         }
-        return location
+        return DownloadLocationPolicy.resolveDownloadLocationDisplay(location) ?: location
     }
 
     private fun currentEngineIndex() = SearchEngines.indexFor(settingsModel.searchEngineURL)

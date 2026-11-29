@@ -50,7 +50,13 @@ class DownloadStorageModel(
             val dir = DownloadLocationPolicy.resolveDownloadDirectory(configuredLocation, downloadsDir)
             val free = withContext(ioDispatcher) { dir.freeSpace }
             val used = DownloadStoragePolicy.usedBytes(downloads.all())
-            location.value = if (configuredLocation.isNullOrBlank()) dir.absolutePath else configuredLocation
+            val displayLocation = DownloadLocationPolicy.resolveDownloadLocationDisplay(configuredLocation)
+            location.value =
+                when {
+                    configuredLocation.isNullOrBlank() -> dir.absolutePath
+                    displayLocation != null -> displayLocation
+                    else -> configuredLocation
+                }
             freeSpace.value = formatBytes(free)
             usedSpace.value = formatBytes(used)
         }

@@ -161,6 +161,9 @@ class DownloadService : Service() {
             // remove the notification: the boolean overload is deprecated in API 33
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        } else {
+            // A download ended while others are still in flight: refresh the ongoing notification.
+            notificationManager.notify(DOWNLOAD_NOTIFICATION_ID, updateNotification())
         }
     }
 

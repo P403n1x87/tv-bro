@@ -1124,7 +1124,7 @@ open class MainActivity :
         val location = config.downloadLocation
         val downloadTarget =
             if (DownloadLocationPolicy.resolveDownloadTreeUri(location) != null) {
-                location
+                DownloadLocationPolicy.resolveDownloadLocationDisplay(location) ?: location
             } else {
                 DownloadLocationPolicy
                     .resolveDownloadDirectory(
