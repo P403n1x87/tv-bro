@@ -290,7 +290,6 @@
 
     <!-- Downloads screen -->
     <string name="downloads_using_of_in">Using %1$s of %2$s in %3$s</string>
-    <string name="change_download_location">Change download location</string>
     <string name="select_all">Select all</string>
     <string name="delete_all">Delete all</string>
     <string name="delete_count">Delete (%1$d)</string>

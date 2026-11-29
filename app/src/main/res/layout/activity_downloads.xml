@@ -74,21 +74,6 @@
                 tools:text="Using 1.5 GB of 5.1 GB in /storage/emulated/0/Download"/>
 
             <TextView
-                android:id="@+id/btnChangeLocation"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:textColor="@color/action_label_color"
-                android:textSize="16sp"
-                android:textAllCaps="true"
-                android:text="@string/change_download_location"/>
-
-            <TextView
                 android:id="@+id/btnDeleteSelected"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

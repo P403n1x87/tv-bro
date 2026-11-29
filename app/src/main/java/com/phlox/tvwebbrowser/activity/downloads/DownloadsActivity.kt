@@ -15,14 +15,12 @@ import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.PopupMenu
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.BuildConfig
 import com.phlox.tvwebbrowser.R
-import com.phlox.tvwebbrowser.activity.main.SettingsModel
 import com.phlox.tvwebbrowser.databinding.ActivityDownloadsBinding
 import com.phlox.tvwebbrowser.domain.DownloadLocationPolicy
 import com.phlox.tvwebbrowser.model.Download
@@ -45,16 +43,6 @@ class DownloadsActivity :
     private lateinit var activeDownloadsModel: ActiveDownloadsModel
     private lateinit var downloadsHistoryModel: DownloadsHistoryModel
     private lateinit var storageModel: DownloadStorageModel
-    private lateinit var settingsModel: SettingsModel
-
-    private val downloadLocationLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val location = result.data?.data?.toString()
-            if (location != null) {
-                settingsModel.setDownloadLocation(location)
-                storageModel.refresh()
-            }
-        }
 
     internal var onListScrollListener: AbsListView.OnScrollListener =
         object : AbsListView.OnScrollListener {
@@ -85,7 +73,6 @@ class DownloadsActivity :
         activeDownloadsModel = ActiveModelsRepository.get(ActiveDownloadsModel::class, this)
         downloadsHistoryModel = ActiveModelsRepository.get(DownloadsHistoryModel::class, this)
         storageModel = ActiveModelsRepository.get(DownloadStorageModel::class, this)
-        settingsModel = ActiveModelsRepository.get(SettingsModel::class, this)
 
         adapter = DownloadListAdapter(this)
         vb.listView.adapter = adapter
@@ -95,7 +82,6 @@ class DownloadsActivity :
         vb.listView.onItemLongClickListener = this
 
         vb.btnClose.setOnClickListener { finish() }
-        vb.btnChangeLocation.setOnClickListener { launchDownloadLocationPicker() }
         vb.btnDeleteAll.setOnClickListener { showDeleteDialog(deleteAll = true) }
         vb.btnDeleteSelected.setOnClickListener { showDeleteDialog(deleteAll = false) }
         vb.cbSelectAll.setOnClickListener {
@@ -364,15 +350,6 @@ class DownloadsActivity :
             startActivity(intent)
         } else {
             Utils.showToast(this, R.string.no_file_explorer_msg)
-        }
-    }
-
-    /** Opens the system directory picker the download-location row launches. */
-    private fun launchDownloadLocationPicker() {
-        try {
-            downloadLocationLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
-        } catch (e: ActivityNotFoundException) {
-            Utils.showToast(this, R.string.err_cant_open_file_chooser)
         }
     }
 
