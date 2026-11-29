@@ -149,6 +149,13 @@ class MainScreenSmokeTest {
         }
     }
 
+    @Test
+    fun openSportsStreamForErrorCapture() {
+        openUrl("https://polocruzxl3.pages.dev/spo8")
+        awaitUrl("polocruzxl3.pages.dev", "sports stream url never loaded")
+        device.wait(Until.hasObject(By.textContains("PARTIDO EN VIVO")), LOAD_TIMEOUT_MS)
+    }
+
     private fun awaitUrl(
         text: String,
         message: String,
