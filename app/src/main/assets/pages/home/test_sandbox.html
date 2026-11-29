@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Sandbox Iframe Test</title>
+</head>
+<body>
+    <iframe id="player" src="about:blank" sandbox="allow-scripts allow-same-origin"></iframe>
+    <div id="sandbox-state">checking</div>
+    <script>
+        // Reports the iframe's sandbox attribute once the injected remover had time to run.
+        setTimeout(function () {
+            var player = document.getElementById("player");
+            var state = document.getElementById("sandbox-state");
+            var sandbox = player.getAttribute("sandbox");
+            state.textContent = "iframe-sandbox:" + (sandbox == null ? "stripped" : sandbox);
+        }, 250);
+    </script>
+</body>
+</html>

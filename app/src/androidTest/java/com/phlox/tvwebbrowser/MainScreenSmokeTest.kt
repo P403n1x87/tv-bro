@@ -131,6 +131,24 @@ class MainScreenSmokeTest {
         // Actual magnet link conversion is tested manually with a page containing magnet links
     }
 
+    @Test
+    fun iframeSandboxRemoverStripsSandboxAttribute() {
+        // Regression test for the embedded-player sandbox error: the fixture page embeds an
+        // iframe that carries a sandbox attribute and reports it from inside the frame's
+        // scripts, so waiting for the reported value proves the injected sandbox remover ran
+        // before the page's own playback scripts did.
+        launch()
+        // Wait for the toolbar URL box before navigating: firing the intent while the launch
+        // transition is still settling makes the accessibility waits race the window focus.
+        device.wait(Until.findObject(By.res(URL_BOX)), LOAD_TIMEOUT_MS) ?: error("address box missing before local fixture navigation")
+        // The local asset server starts with the app process on launch; navigate through it.
+        openUrl("http://127.0.0.1:46321/appcontent/home/test_sandbox.html")
+
+        if (device.wait(Until.hasObject(By.textContains("iframe-sandbox:stripped")), LOAD_TIMEOUT_MS) == null) {
+            error("iframe sandbox attribute was not stripped before the page reported it")
+        }
+    }
+
     private fun awaitUrl(
         text: String,
         message: String,
