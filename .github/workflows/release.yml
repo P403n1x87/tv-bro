@@ -78,6 +78,26 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
+      #Robolectric resolves the android-all-instrumented jar for every @Config sdk through its own
+      #Maven artifact fetcher, which prefers the local Maven repository (~/.m2/repository) and only
+      #falls back to a live download from Maven Central when the artifact is missing. A cold runner
+      #starts with an empty local repository, so each test run fetched over the network and a
+      #transient failure there failed an otherwise green suite (ActiveDownloadsModelTest, sdk 26).
+      #Pre-warm the artifacts the test sources ask for (sdk 26 and sdk 30) so the runtime fetch is
+      #served from disk and can no longer flake.
+      - name: Pre-warm Robolectric android-all artifacts
+        run: |
+          base="${HOME}/.m2/repository/org/robolectric/android-all-instrumented"
+          mkdir -p "${base}/8.0.0_r4-robolectric-r1-i7" "${base}/11-robolectric-6757853-i7"
+          curl -fsSL -o "${base}/8.0.0_r4-robolectric-r1-i7/android-all-instrumented-8.0.0_r4-robolectric-r1-i7.jar" \
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/8.0.0_r4-robolectric-r1-i7/android-all-instrumented-8.0.0_r4-robolectric-r1-i7.jar"
+          curl -fsSL -o "${base}/8.0.0_r4-robolectric-r1-i7/android-all-instrumented-8.0.0_r4-robolectric-r1-i7.pom" \
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/8.0.0_r4-robolectric-r1-i7/android-all-instrumented-8.0.0_r4-robolectric-r1-i7.pom"
+          curl -fsSL -o "${base}/11-robolectric-6757853-i7/android-all-instrumented-11-robolectric-6757853-i7.jar" \
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/11-robolectric-6757853-i7/android-all-instrumented-11-robolectric-6757853-i7.jar"
+          curl -fsSL -o "${base}/11-robolectric-6757853-i7/android-all-instrumented-11-robolectric-6757853-i7.pom" \
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/11-robolectric-6757853-i7/android-all-instrumented-11-robolectric-6757853-i7.pom"
+
       #All three suites in one invocation: Gradle tasks must run serially (concurrent builds
       #corrupt the Kotlin incremental state).
       - name: Run unit tests
