@@ -181,6 +181,7 @@ dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.okhttp)
 
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
