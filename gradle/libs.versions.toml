@@ -16,6 +16,7 @@ coroutines-android = "1.10.2"
 lifecycle-runtime-ktx = "2.10.0"
 room = "2.8.4"
 media3 = "1.9.3"
+okhttp = "4.12.0"
 
 junit = "4.13.2"
 robolectric = "4.16.1"
@@ -57,6 +58,7 @@ androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-
 androidx-media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3" }
 
 # Third-party
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 segmented-button = { group = "com.github.truefedex", name = "segmented-button", version.ref = "segmented-button" }
 ad-block = { group = "com.github.truefedex", name = "ad-block", version.ref = "ad-block" }
 pinned-section-listview = { group = "de.halfbit", name = "pinned-section-listview", version.ref = "pinned-section-listview" }

@@ -52,6 +52,8 @@ import androidx.webkit.WebViewFeature
 import com.phlox.tvwebbrowser.Config
 import com.phlox.tvwebbrowser.R
 import com.phlox.tvwebbrowser.config.PlaybackConfig.PlayerKind
+import com.phlox.tvwebbrowser.domain.FrameRequestPolicy
+import com.phlox.tvwebbrowser.domain.FrameRetryRegistry
 import com.phlox.tvwebbrowser.domain.HomePagePolicy
 import com.phlox.tvwebbrowser.domain.HomePagePolicy.HomeAliasTarget
 import com.phlox.tvwebbrowser.domain.MediaCandidatePolicy
@@ -92,6 +94,9 @@ open class WebViewEx(
         const val POPUP_GUARD_ASSET = "popup_guard.js"
         const val IFRAME_SANDBOX_REMOVER_ASSET = "iframe_sandbox_remover.js"
         const val MAX_DETECTED_MEDIA = 30
+
+        /** Sites whose requests answered 403 to the WebView app header; shared by tabs. */
+        val frameRetries = FrameRetryRegistry()
 
         // coming back from an external player sooner than this means it likely failed
         const val EXTERNAL_PLAYER_FAIL_WINDOW = 15000L
@@ -156,6 +161,9 @@ open class WebViewEx(
             findReplayUrl = { key -> detectedMediaIdentities[key]?.takeIf { detectedMedia.containsKey(it) } },
             onReplay = { url -> playInInternalPlayer(CastCandidate(url, detectedMedia[url] ?: emptyMap(), inferCastKind(url))) },
         )
+
+    // Re-fetches requests to sites that reject the WebView's X-Requested-With header.
+    private val frameRequestProxy = FrameRequestProxy()
 
     interface Callback {
         fun getActivity(): Activity?
@@ -551,6 +559,9 @@ open class WebViewEx(
                     val homePageResponse = interceptHomePageRequest(view, request)
                     if (homePageResponse != null) return homePageResponse
 
+                    val blockedFrameResponse = interceptBlockedFrame(request)
+                    if (blockedFrameResponse != null) return blockedFrameResponse
+
                     if (!callback.isAdBlockingEnabled()) {
                         return super.shouldInterceptRequest(view, request)
                     }
@@ -565,6 +576,19 @@ open class WebViewEx(
                     } else {
                         super.shouldInterceptRequest(view, request)
                     }
+                }
+
+                /**
+                 * Serves a request to a site that answered 403 to the app header through
+                 * [frameRequestProxy], which leaves that header out. Returns null when the
+                 * request is not a GET or its site is not known blocked, keeping the normal
+                 * WebView path.
+                 */
+                private fun interceptBlockedFrame(request: WebResourceRequest): WebResourceResponse? {
+                    if (request.method != "GET") return null
+                    val url = request.url.toString()
+                    if (!frameRetries.isBlocked(url)) return null
+                    return frameRequestProxy.fetch(request)
                 }
 
                 /**
@@ -756,6 +780,53 @@ open class WebViewEx(
                 ) {
                     super.onReceivedHttpError(view, request, errorResponse)
                     Log.e(TAG, "onReceivedHttpError status: ${errorResponse.statusCode} for url: ${request.url}")
+                    if (errorResponse.statusCode == 403) handleBlockedRequest(view, request)
+                }
+
+                /**
+                 * A 403 for a child-frame document is how anti-WebView gates (dyntrack and other
+                 * players) reject Android WebView's `X-Requested-With` header. Remember the site
+                 * and ask the page to re-navigate the blocked iframe: the retry is served by
+                 * [FrameRequestProxy] without that header. The parent frame is not reachable from
+                 * here (it is cross-origin from the top document), so the postMessage travels down
+                 * the frame tree via the per-frame listener in the sandbox-remover asset.
+                 *
+                 * A 403 for a subresource from a frame is the same gate on a subresource (the
+                 * playlist of an embedded player lives on another host); when at least one site
+                 * is already known blocked, remember its site too so the next request to it is
+                 * served without the header.
+                 */
+                private fun handleBlockedRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ) {
+                    val url = request.url.toString()
+                    val isChildFrameDocument =
+                        FrameRequestPolicy.isRetryableDocumentRequest(
+                            request.isForMainFrame,
+                            request.method,
+                            request.url.scheme,
+                            request.requestHeaders["Accept"],
+                        )
+                    if (isChildFrameDocument) {
+                        // Remember the site and ask the page to re-navigate the blocked
+                        // iframe, whatever the site's registration state.
+                        val site = FrameRequestPolicy.siteOf(url) ?: return
+                        frameRetries.registerBlocked(url)
+                        Log.i(TAG, "retrying 403 iframe from $site without the app header")
+                        view.evaluateJavascript("window.postMessage({__tvbroFrameRetry:'$site'},'*')", null)
+                        return
+                    }
+                    // A subresource from a frame is the same gate on a subresource (the
+                    // playlist of an embedded player lives on another host); when at
+                    // least one site is already known blocked, remember its site too so
+                    // the next request to it is served without the header.
+                    if (!request.isForMainFrame && frameRetries.hasBlocked()) {
+                        val site = frameRetries.registerBlocked(url)
+                        if (site != null) {
+                            Log.i(TAG, "retrying subresource $url from $site without the app header")
+                        }
+                    }
                 }
 
                 override fun onReceivedError(
